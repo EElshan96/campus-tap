@@ -15,6 +15,13 @@
       "when": 1789999799283,
       "tag": "0001_restrict_attendance_privacy_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796054368369,
+      "tag": "0002_add_session_location_and_qr_refresh",
+      "breakpoints": true
     }
   ]
 }

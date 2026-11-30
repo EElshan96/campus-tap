@@ -83,7 +83,12 @@ export type Database = {
           created_at: string
           ends_at: string | null
           id: string
+          location_latitude: number | null
+          location_longitude: number | null
+          location_radius_m: number
+          location_required: boolean
           name: string | null
+          qr_refresh_seconds: number
           starts_at: string
           token_secret: string
         }
@@ -93,7 +98,12 @@ export type Database = {
           created_at?: string
           ends_at?: string | null
           id?: string
+          location_latitude?: number | null
+          location_longitude?: number | null
+          location_radius_m?: number
+          location_required?: boolean
           name?: string | null
+          qr_refresh_seconds?: number
           starts_at?: string
           token_secret: string
         }
@@ -103,7 +113,12 @@ export type Database = {
           created_at?: string
           ends_at?: string | null
           id?: string
+          location_latitude?: number | null
+          location_longitude?: number | null
+          location_radius_m?: number
+          location_required?: boolean
           name?: string | null
+          qr_refresh_seconds?: number
           starts_at?: string
           token_secret?: string
         }

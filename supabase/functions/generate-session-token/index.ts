@@ -51,10 +51,10 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'session_id required' }), { status: 400, headers: corsHeaders });
     }
 
-    // Verify teacher owns this session
+    // RLS verifies that the signed-in teacher owns this session.
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
-      .select('id, token_secret, class_id')
+      .select('id, token_secret, class_id, location_required, qr_refresh_seconds')
       .eq('id', session_id)
       .single();
 
@@ -63,18 +63,21 @@ serve(async (req) => {
     }
 
     const now = Math.floor(Date.now() / 1000);
-    const nonce = crypto.randomUUID().slice(0, 8);
+    const refreshSeconds = session.qr_refresh_seconds ?? 30;
+    // A short grace period keeps a freshly scanned code usable while the next one loads.
+    const expiresIn = refreshSeconds + 30;
     const payload = {
       class_id: session.class_id,
       session_id: session.id,
+      requires_location: session.location_required,
       iat: now,
-      exp: now + 120, // 2 minutes
-      nonce,
+      exp: now + expiresIn,
+      nonce: crypto.randomUUID().slice(0, 8),
     };
 
     const jwt = await signToken(payload, session.token_secret);
-    
-    return new Response(JSON.stringify({ token: jwt, expires_in: 120 }), {
+
+    return new Response(JSON.stringify({ token: jwt, expires_in: expiresIn }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {

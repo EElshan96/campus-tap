@@ -10,7 +10,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  ArrowLeft, Plus, QrCode, Loader2, Calendar, Users, Trash2, Clock, ChevronDown, ChevronUp, BarChart3, Download, BookOpen,
+  ArrowLeft, Plus, QrCode, Loader2, Calendar, Users, Trash2, Clock, ChevronDown, ChevronUp, BarChart3, Download, BookOpen, MapPin, LocateFixed, RefreshCw,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -18,6 +18,16 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { motion } from 'framer-motion';
+import { Switch } from '@/components/ui/switch';
+import { LocationPicker } from '@/components/LocationPicker';
+import {
+  DEFAULT_CLASSROOM_LOCATION,
+  isValidSessionLocationSettings,
+  LOCATION_RADIUS_MAX_METERS,
+  LOCATION_RADIUS_MIN_METERS,
+  QR_REFRESH_MAX_SECONDS,
+  QR_REFRESH_MIN_SECONDS,
+} from '@/lib/location';
 
 interface AttendanceRecord {
   id: string;
@@ -32,6 +42,8 @@ interface SessionItem {
   starts_at: string;
   ends_at: string | null;
   created_at: string;
+  location_required: boolean;
+  location_radius_m: number;
   attendance_count: number;
 }
 
@@ -47,6 +59,12 @@ export default function TeacherCourse() {
   const [newSessionName, setNewSessionName] = useState('');
   const [creating, setCreating] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [locationRequired, setLocationRequired] = useState(false);
+  const [locationLatitude, setLocationLatitude] = useState<number>(DEFAULT_CLASSROOM_LOCATION.latitude);
+  const [locationLongitude, setLocationLongitude] = useState<number>(DEFAULT_CLASSROOM_LOCATION.longitude);
+  const [locationRadius, setLocationRadius] = useState(100);
+  const [qrRefreshSeconds, setQrRefreshSeconds] = useState(30);
+  const [locating, setLocating] = useState(false);
   const [expandedSession, setExpandedSession] = useState<string | null>(null);
   const [attendanceRecords, setAttendanceRecords] = useState<Record<string, AttendanceRecord[]>>({});
   const [loadingAttendance, setLoadingAttendance] = useState<string | null>(null);
@@ -74,7 +92,7 @@ export default function TeacherCourse() {
   const fetchSessions = async () => {
     const { data, error } = await supabase
       .from('sessions')
-      .select('id, name, starts_at, ends_at, created_at')
+      .select('id, name, starts_at, ends_at, created_at, location_required, location_radius_m')
       .eq('class_id', classId!)
       .order('created_at', { ascending: false });
 
@@ -118,8 +136,50 @@ export default function TeacherCourse() {
     }
     setLoadingAttendance(null);
   };
+  const settingsValid = isValidSessionLocationSettings({
+    latitude: locationLatitude,
+    longitude: locationLongitude,
+    radius: locationRadius,
+    qrRefreshSeconds,
+  });
+
+  const resetSessionForm = () => {
+    setNewSessionName('');
+    setLocationRequired(false);
+    setLocationLatitude(DEFAULT_CLASSROOM_LOCATION.latitude);
+    setLocationLongitude(DEFAULT_CLASSROOM_LOCATION.longitude);
+    setLocationRadius(100);
+    setQrRefreshSeconds(30);
+  };
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (!open) resetSessionForm();
+  };
+
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      toast({ title: 'Location unavailable', description: 'This browser does not support location services.', variant: 'destructive' });
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setLocationLatitude(position.coords.latitude);
+        setLocationLongitude(position.coords.longitude);
+        setLocating(false);
+      },
+      () => {
+        toast({ title: 'Could not get your location', description: 'Allow location access or click the map to choose the classroom.', variant: 'destructive' });
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
+    );
+  };
+
   const createSession = async () => {
-    if (!newSessionName.trim() || !user || !classId) return;
+    if (!newSessionName.trim() || !user || !classId || !settingsValid) return;
     setCreating(true);
 
     const tokenSecret = crypto.randomUUID() + crypto.randomUUID();
@@ -129,14 +189,19 @@ export default function TeacherCourse() {
         class_id: classId,
         token_secret: tokenSecret,
         name: newSessionName.trim(),
+        location_required: locationRequired,
+        location_latitude: locationRequired ? locationLatitude : null,
+        location_longitude: locationRequired ? locationLongitude : null,
+        location_radius_m: locationRadius,
+        qr_refresh_seconds: qrRefreshSeconds,
       })
-      .select('id, name, starts_at, ends_at, created_at')
+      .select('id, name, starts_at, ends_at, created_at, location_required, location_radius_m')
       .single();
 
     if (error || !data) {
       toast({ title: 'Error', description: error?.message || 'Failed to create session', variant: 'destructive' });
     } else {
-      setNewSessionName('');
+      resetSessionForm();
       setDialogOpen(false);
       fetchSessions();
       toast({ title: 'Session created' });
@@ -268,20 +333,21 @@ export default function TeacherCourse() {
         {/* Sessions header */}
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-foreground">Sessions</h2>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
             <DialogTrigger asChild>
               <Button size="sm">
                 <Plus className="mr-1.5 h-3.5 w-3.5" /> New Session
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Create a New Session</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="space-y-5 py-3">
                 <div className="space-y-2">
-                  <Label>Session Name</Label>
+                  <Label htmlFor="session-name">Session Name</Label>
                   <Input
+                    id="session-name"
                     placeholder="e.g., Week 1 — Introduction"
                     value={newSessionName}
                     onChange={e => setNewSessionName(e.target.value)}
@@ -289,9 +355,85 @@ export default function TeacherCourse() {
                     className="h-11"
                   />
                 </div>
+
+                <div className="rounded-xl border border-border p-4 space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <Label htmlFor="location-required" className="flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-primary" /> Require classroom location
+                      </Label>
+                      <p className="text-xs text-muted-foreground">Students must be inside the selected radius to check in.</p>
+                    </div>
+                    <Switch id="location-required" checked={locationRequired} onCheckedChange={setLocationRequired} />
+                  </div>
+
+                  {locationRequired && (
+                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-2">Click the map to set the classroom. The circle shows the allowed attendance area.</p>
+                        <LocationPicker
+                          latitude={locationLatitude}
+                          longitude={locationLongitude}
+                          radius={locationRadius}
+                          onChange={(latitude, longitude) => {
+                            setLocationLatitude(latitude);
+                            setLocationLongitude(longitude);
+                          }}
+                        />
+                      </div>
+                      <Button type="button" variant="outline" size="sm" onClick={useCurrentLocation} disabled={locating}>
+                        {locating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LocateFixed className="mr-2 h-4 w-4" />}
+                        Use my current location
+                      </Button>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-2">
+                          <Label htmlFor="latitude">Latitude</Label>
+                          <Input id="latitude" type="number" step="0.000001" value={locationLatitude} onChange={e => setLocationLatitude(Number(e.target.value))} />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="longitude">Longitude</Label>
+                          <Input id="longitude" type="number" step="0.000001" value={locationLongitude} onChange={e => setLocationLongitude(Number(e.target.value))} />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="location-radius">Radius (meters)</Label>
+                        <Input
+                          id="location-radius"
+                          type="number"
+                          min={LOCATION_RADIUS_MIN_METERS}
+                          max={LOCATION_RADIUS_MAX_METERS}
+                          value={locationRadius}
+                          onChange={e => setLocationRadius(Number(e.target.value))}
+                        />
+                        <div className="flex gap-2">
+                          {[50, 100, 200].map(radius => (
+                            <Button key={radius} type="button" size="sm" variant={locationRadius === radius ? 'default' : 'outline'} onClick={() => setLocationRadius(radius)}>
+                              {radius} m
+                            </Button>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">Phone location indoors is often accurate to 20–50 m, so a radius of at least 50 m is recommended.</p>
+                      </div>
+                    </motion.div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="qr-refresh" className="flex items-center gap-2"><RefreshCw className="h-4 w-4 text-primary" /> QR code refresh interval (seconds)</Label>
+                  <Input
+                    id="qr-refresh"
+                    type="number"
+                    min={QR_REFRESH_MIN_SECONDS}
+                    max={QR_REFRESH_MAX_SECONDS}
+                    value={qrRefreshSeconds}
+                    onChange={e => setQrRefreshSeconds(Number(e.target.value))}
+                  />
+                  <p className="text-[11px] text-muted-foreground">Choose between {QR_REFRESH_MIN_SECONDS} and {QR_REFRESH_MAX_SECONDS} seconds.</p>
+                </div>
               </div>
               <DialogFooter>
-                <Button onClick={createSession} disabled={creating || !newSessionName.trim()}>
+                <Button variant="outline" onClick={() => handleDialogOpenChange(false)}>Cancel</Button>
+                <Button onClick={createSession} disabled={creating || !newSessionName.trim() || !settingsValid}>
                   {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Create Session
                 </Button>

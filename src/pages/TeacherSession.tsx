@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Download, StopCircle, Loader2, Users, QrCode, Radio } from 'lucide-react';
+import { ArrowLeft, Download, StopCircle, Loader2, Users, QrCode, Radio, MapPin, RefreshCw } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useToast } from '@/hooks/use-toast';
 import { motion } from 'framer-motion';
@@ -30,6 +30,9 @@ export default function TeacherSession() {
   const [className, setClassName] = useState('');
   const [sessionName, setSessionName] = useState('');
   const [classId, setClassId] = useState('');
+  const [qrRefreshSeconds, setQrRefreshSeconds] = useState(30);
+  const [locationRequired, setLocationRequired] = useState(false);
+  const [locationRadius, setLocationRadius] = useState(100);
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/teacher/login');
@@ -40,13 +43,16 @@ export default function TeacherSession() {
     const fetchInfo = async () => {
       const { data: session } = await supabase
         .from('sessions')
-        .select('id, name, ends_at, classes(name, id)')
+        .select('id, name, ends_at, qr_refresh_seconds, location_required, location_radius_m, classes(name, id)')
         .eq('id', sessionId)
         .single();
       if (session) {
         setClassName((session as any).classes?.name || 'Unknown');
         setClassId((session as any).classes?.id || '');
         setSessionName((session as any).name || 'Untitled Session');
+        setQrRefreshSeconds(session.qr_refresh_seconds ?? 30);
+        setLocationRequired(session.location_required ?? false);
+        setLocationRadius(session.location_radius_m ?? 100);
         if (session.ends_at) setSessionEnded(true);
       }
       setLoading(false);
@@ -81,10 +87,10 @@ export default function TeacherSession() {
   useEffect(() => {
     if (!loading && user && !sessionEnded) {
       generateToken();
-      const interval = setInterval(generateToken, 90000);
+      const interval = setInterval(generateToken, qrRefreshSeconds * 1000);
       return () => clearInterval(interval);
     }
-  }, [loading, user, sessionEnded, generateToken]);
+  }, [loading, user, sessionEnded, generateToken, qrRefreshSeconds]);
 
   useEffect(() => {
     if (!sessionId || !user) return;
@@ -222,9 +228,16 @@ export default function TeacherSession() {
                         fgColor="hsl(220, 40%, 10%)"
                       />
                     </div>
-                    <p className="text-[11px] text-muted-foreground mt-4 text-center">
-                      Auto-refreshes every 90 seconds
-                    </p>
+                    <div className="flex flex-col items-center gap-2 mt-4 text-center">
+                      <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+                        <RefreshCw className="h-3 w-3" /> Auto-refreshes every {qrRefreshSeconds} seconds
+                      </p>
+                      {locationRequired && (
+                        <Badge variant="secondary" className="text-[10px] gap-1">
+                          <MapPin className="h-3 w-3" /> Location required · {locationRadius} m radius
+                        </Badge>
+                      )}
+                    </div>
                   </>
                 ) : sessionEnded ? (
                   <div className="py-12 text-center">
