@@ -295,13 +295,21 @@ export default function TeacherSession() {
                         initial={{ opacity: 0, x: -8 }}
                         animate={{ opacity: 1, x: 0 }}
                         transition={{ delay: i * 0.03 }}
-                        className="flex items-center justify-between p-3 rounded-xl bg-muted/40 hover:bg-muted/60 transition-colors"
+                        className="flex items-start justify-between gap-3 p-3 rounded-xl bg-muted/40 hover:bg-muted/60 transition-colors"
                       >
                         <div className="min-w-0">
                           <p className="font-semibold text-xs text-foreground">{a.student_id}</p>
                           {a.student_name && (
                             <p className="text-[11px] text-muted-foreground truncate">{a.student_name}</p>
                           )}
+                          <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+                            <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span>
+                              {locationRequired
+                                ? `Location check required · ${locationRadius} m classroom radius`
+                                : 'Location not requested'}
+                            </span>
+                          </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-[10px] text-muted-foreground tabular-nums">
