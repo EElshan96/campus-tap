@@ -157,7 +157,7 @@ serve(async (req) => {
 
       if (distance > radius) {
         return new Response(JSON.stringify({
-          error: `You are outside this session's ${radius} m attendance area. Move closer to the classroom and try again.`,
+          error: `Your phone's location puts you approximately ${Math.round(distance)} m from the classroom center (allowed radius: ${radius} m). You are outside the attendance area. Move closer to the classroom and try again.`,
         }), { status: 403, headers: jsonHeaders });
       }
       // Student coordinates are checked in memory only and are never stored or logged.
